@@ -169,8 +169,8 @@ def test_tag_values_map_navidrome_fields() -> None:
     )
     values = library_phase._tag_values(entry)
     assert values["title"] == "Song One"
-    assert values["artists"] == ["Unknown"]
-    assert values["albumartists"] == ["Unknown"]
+    assert values["artists"] == ["Artist One"]
+    assert values["albumartists"] == ["Artist One"]
     assert values["album"] == "Album One"
     assert values["composer"] == "Writer A"
     assert values["producer"] == "Producer B"
@@ -193,7 +193,7 @@ def test_tag_values_join_multiple_artists_with_feat() -> None:
         trackTotal=2,
     )
     values = library_phase._tag_values(entry)
-    assert values["artists"] == ["Jay-Z"]
+    assert values["artists"] == ["Jay-Z", "Alicia Keys"]
     assert values["albumartists"] == ["Jay-Z"]
     assert values["album"] == "Album One"
     assert values["track"] == 1

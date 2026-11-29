@@ -23,20 +23,21 @@ def _sanitize(name: str | None) -> str:
 
 def _artist_list(entry: TrackEntry) -> list[str]:
     """Individual artists of a track (credits-expanded), fallback to the main artist."""
-    artists = entry.albumArtist
+    artists = entry.artists or ([entry.artist] if entry.artist else [])
     cleaned = [a.strip() for a in artists if (a or "").strip()]
     return cleaned or ["Unknown"]
 
 
-def _display_artist(artists: list[str]) -> str:
+def _display_artist(entry: TrackEntry) -> str:
     """Display name of an artist / album artist list.
 
     Multiple artists are joined with ``" feat. "`` (e.g. ``"Alice feat. Bob"``); a
     single artist is used as-is.
     """
+    artists = entry.albumArtist
     if len(artists) <= 1:
         return artists[0] if artists else "Unknown"
-    return " feat. ".join(artists)
+    return " / ".join(artists)
 
 
 def _album_artist_list(entry: TrackEntry, fallback: list[str]) -> list[str]:
@@ -188,7 +189,7 @@ def phase_library(resolution: PlaylistResolution, library_path: str | Path) -> P
 
         dest = (
             lib
-            / _sanitize(_display_artist(_artist_list(entry)))
+            / _sanitize(_display_artist(entry))
             / _sanitize(album_name)
             / f"{entry.trackNumber or entry.index:02d} - {_sanitize(entry.title)}.m4a"
         )

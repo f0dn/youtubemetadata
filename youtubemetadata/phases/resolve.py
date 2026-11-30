@@ -325,6 +325,7 @@ def phase_resolve(
                 artist=artist,
                 artists=artist_names,
                 album=album_nm or "Unknown",
+                albumId=aid or None,
                 albumArtist=list(album_art) if album_art else [artist],
                 albumDescription=album_description,
                 trackNumber=track_no,

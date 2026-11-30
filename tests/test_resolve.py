@@ -348,6 +348,7 @@ def test_resolve_expands_playlist_to_all_album_songs() -> None:
     assert first_song.trackNumber == 1
     assert first_song.trackTotal == 2
     assert first_song.album == "Album A"
+    assert first_song.albumId == "MPREb_aaa"
 
     acoustic = saved["s1b"]
     assert acoustic.trackNumber == 2

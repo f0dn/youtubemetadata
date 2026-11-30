@@ -131,6 +131,7 @@ class TrackEntry(BaseModel):
     artist: str = "Unknown"
     artists: list[str] = Field(default_factory=list)
     album: str = "Unknown"
+    albumId: str | None = None
     albumArtist: list[str] = Field(default_factory=list)
     albumDescription: str | None = None
     albumVersion: str | None = None

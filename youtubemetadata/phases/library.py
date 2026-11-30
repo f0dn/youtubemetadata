@@ -21,6 +21,13 @@ def _sanitize(name: str | None) -> str:
     return cleaned or "Unknown"
 
 
+def _folder(name: str | None) -> str:
+    """Make a folder name safe for use on disk: no spaces or special characters (underscores)."""
+    cleaned = re.sub(r"[^A-Za-z0-9]+", "_", name or "")
+    cleaned = cleaned.strip("_")
+    return cleaned or "Unknown"
+
+
 def _artist_list(entry: TrackEntry) -> list[str]:
     """Individual artists of a track (credits-expanded), fallback to the main artist."""
     artists = entry.artists or ([entry.artist] if entry.artist else [])
@@ -73,6 +80,10 @@ def _tag_values(entry: TrackEntry) -> dict[str, Any]:
         values["lyrics"] = entry.lyrics
     if entry.albumDescription:
         values["comment"] = entry.albumDescription
+    if entry.albumId:
+        values["yt_album_id"] = entry.albumId
+    if entry.videoId:
+        values["yt_id"] = entry.videoId
     return values
 
 
@@ -119,6 +130,8 @@ def _write_tags(path: Path, values: dict[str, Any]) -> bool:
         if values.get("explicitstatus") is not None:
             mp4["rtng"] = [int(values["explicitstatus"])]
         set_atom("\N{COPYRIGHT SIGN}cmt", values.get("comment"))
+        set_freeform("----:com.apple.iTunes:yt_album_id", values.get("yt_album_id"))
+        set_freeform("----:com.apple.iTunes:yt_id", values.get("yt_id"))
         tag.save()
     except Exception:
         return False
@@ -186,11 +199,14 @@ def phase_library(resolution: PlaylistResolution, library_path: str | Path) -> P
         album_name = entry.album or "Unknown"
         if entry.albumVersion:
             album_name = f"{album_name} ({entry.albumVersion})"
+        album_folder = (
+            _folder(f"{album_name} ({entry.albumId})") if entry.albumId else _folder(album_name)
+        )
 
         dest = (
             lib
-            / _sanitize(_display_artist(entry))
-            / _sanitize(album_name)
+            / _folder(_display_artist(entry))
+            / album_folder
             / f"{entry.trackNumber or entry.index:02d} - {_sanitize(entry.title)}.m4a"
         )
         dest.parent.mkdir(parents=True, exist_ok=True)

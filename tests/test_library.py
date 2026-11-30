@@ -45,7 +45,7 @@ def test_phase_library_copies_audio_and_writes_tags(tmp_path: Path) -> None:
         mock_mutagen.return_value = MagicMock()
         result = library_phase.phase_library(_resolution(), lib)
 
-    expected = lib / "Artist One" / "Album One" / "01 - Song One.m4a"
+    expected = lib / "Artist_One" / "Album_One" / "01 - Song One.m4a"
     assert result == lib
     assert expected.is_file()
     assert expected.read_bytes() == b"fake-audio"
@@ -118,10 +118,64 @@ def test_phase_library_includes_album_version_in_path(tmp_path: Path) -> None:
         mock_mutagen.return_value = MagicMock()
         result = library_phase.phase_library(resolution, lib)
 
-    expected = lib / "Artist One" / "Album One (Deluxe)" / "01 - Song One.m4a"
+    expected = lib / "Artist_One" / "Album_One_Deluxe" / "01 - Song One.m4a"
     assert result == lib
     assert expected.is_file()
     assert expected.read_bytes() == b"fake-audio"
+
+
+def test_phase_library_disambiguates_same_named_albums_by_album_id(tmp_path: Path) -> None:
+    lib = tmp_path / "library"
+    raw_root = tmp_path / "raw"
+    for vid in ("atv1", "atv2"):
+        audio = raw_root / vid / "audio.m4a"
+        audio.parent.mkdir(parents=True)
+        audio.write_bytes(b"fake-audio")
+
+    resolution = PlaylistResolution(
+        playlistId="PLabc",
+        playlistTitle="Test",
+        totalTracks=2,
+        uniqueAlbums=2,
+        tracks=[
+            TrackEntry(
+                index=1,
+                videoId="atv1",
+                title="Song One",
+                artist="Artist One",
+                album="Same Album",
+                albumId="MPREb_1",
+                albumArtist=["Artist One"],
+                trackNumber=1,
+                trackTotal=1,
+                isAvailable=True,
+            ),
+            TrackEntry(
+                index=2,
+                videoId="atv2",
+                title="Song Two",
+                artist="Artist One",
+                album="Same Album",
+                albumId="MPREb_2",
+                albumArtist=["Artist One"],
+                trackNumber=1,
+                trackTotal=1,
+                isAvailable=True,
+            ),
+        ],
+    )
+
+    with (
+        patch("youtubemetadata.phases.library.RAW_DIR", raw_root),
+        patch("youtubemetadata.phases.library.MutagenFile") as mock_mutagen,
+    ):
+        mock_mutagen.return_value = MagicMock()
+        library_phase.phase_library(resolution, lib)
+
+    first = lib / "Artist_One" / "Same_Album_MPREb_1" / "01 - Song One.m4a"
+    second = lib / "Artist_One" / "Same_Album_MPREb_2" / "01 - Song Two.m4a"
+    assert first.is_file()
+    assert second.is_file()
 
 
 def test_write_tags_sets_navidrome_tags(tmp_path: Path) -> None:
@@ -142,6 +196,8 @@ def test_write_tags_sets_navidrome_tags(tmp_path: Path) -> None:
                 "track": 1,
                 "tracktotal": 12,
                 "lyrics": "la la la",
+                "yt_album_id": "MPREb_123",
+                "yt_id": "atv1",
             },
         )
 
@@ -150,6 +206,8 @@ def test_write_tags_sets_navidrome_tags(tmp_path: Path) -> None:
     tag.tags.__setitem__.assert_any_call("\N{COPYRIGHT SIGN}ART", "Artist One")
     tag.tags.__setitem__.assert_any_call("----:com.apple.iTunes:artists", [b"Artist One"])
     tag.tags.__setitem__.assert_any_call("----:com.apple.iTunes:lyrics", b"la la la")
+    tag.tags.__setitem__.assert_any_call("----:com.apple.iTunes:yt_album_id", b"MPREb_123")
+    tag.tags.__setitem__.assert_any_call("----:com.apple.iTunes:yt_id", b"atv1")
     tag.tags.__setitem__.assert_any_call("trkn", [(1, 12)])
     tag.save.assert_called_once()
 
@@ -160,6 +218,8 @@ def test_tag_values_map_navidrome_fields() -> None:
         title="Song One",
         artist="Artist One",
         album="Album One",
+        albumId="MPREb_123",
+        videoId="atv1",
         trackNumber=3,
         trackTotal=12,
         isExplicit=True,
@@ -180,6 +240,8 @@ def test_tag_values_map_navidrome_fields() -> None:
     assert values.get("releasedate") is None
     assert values["explicitstatus"] == 1
     assert values.get("comment") is None
+    assert values["yt_album_id"] == "MPREb_123"
+    assert values["yt_id"] == "atv1"
 
 
 def test_tag_values_join_multiple_artists_with_feat() -> None:

@@ -45,7 +45,7 @@ def test_phase_library_copies_audio_and_writes_tags(tmp_path: Path) -> None:
         mock_mutagen.return_value = MagicMock()
         result = library_phase.phase_library(_resolution(), lib)
 
-    expected = lib / "Artist_One" / "Album_One" / "01 - Song One.m4a"
+    expected = lib / "Artist_One" / "Album_One" / "01_Song_One.m4a"
     assert result == lib
     assert expected.is_file()
     assert expected.read_bytes() == b"fake-audio"
@@ -118,7 +118,7 @@ def test_phase_library_includes_album_version_in_path(tmp_path: Path) -> None:
         mock_mutagen.return_value = MagicMock()
         result = library_phase.phase_library(resolution, lib)
 
-    expected = lib / "Artist_One" / "Album_One_Deluxe" / "01 - Song One.m4a"
+    expected = lib / "Artist_One" / "Album_One_Deluxe" / "01_Song_One.m4a"
     assert result == lib
     assert expected.is_file()
     assert expected.read_bytes() == b"fake-audio"
@@ -172,8 +172,8 @@ def test_phase_library_disambiguates_same_named_albums_by_album_id(tmp_path: Pat
         mock_mutagen.return_value = MagicMock()
         library_phase.phase_library(resolution, lib)
 
-    first = lib / "Artist_One" / "Same_Album_MPREb_1" / "01 - Song One.m4a"
-    second = lib / "Artist_One" / "Same_Album_MPREb_2" / "01 - Song Two.m4a"
+    first = lib / "Artist_One" / "Same_Album_MPREb_1" / "01_Song_One.m4a"
+    second = lib / "Artist_One" / "Same_Album_MPREb_2" / "01_Song_Two.m4a"
     assert first.is_file()
     assert second.is_file()
 

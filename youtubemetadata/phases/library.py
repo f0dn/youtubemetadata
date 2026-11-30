@@ -14,13 +14,6 @@ from youtubemetadata.models import PlaylistResolution, TrackEntry
 from youtubemetadata.paths import RAW_DIR
 
 
-def _sanitize(name: str | None) -> str:
-    """Make a name safe for use as a folder / file name."""
-    cleaned = re.sub(r'[\\/:*?"<>|]+', " ", name or "")
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    return cleaned or "Unknown"
-
-
 def _folder(name: str | None) -> str:
     """Make a folder name safe for use on disk: no spaces or special characters (underscores)."""
     cleaned = re.sub(r"[^A-Za-z0-9]+", "_", name or "")
@@ -207,7 +200,7 @@ def phase_library(resolution: PlaylistResolution, library_path: str | Path) -> P
             lib
             / _folder(_display_artist(entry))
             / album_folder
-            / f"{entry.trackNumber or entry.index:02d} - {_sanitize(entry.title)}.m4a"
+            / f"{entry.trackNumber or entry.index:02d}_{_folder(entry.title)}.m4a"
         )
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src_file, dest)

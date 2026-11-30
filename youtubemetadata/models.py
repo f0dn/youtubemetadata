@@ -48,6 +48,7 @@ class Track(BaseModel):
 class Album(BaseModel):
     """Full album metadata as returned by ``ytmusicapi.get_album``."""
 
+    id: str | None = None
     title: str | None = None
     type: str | None = None
     description: str | None = None

@@ -8,8 +8,11 @@ Resolve a playlist, fetch lyrics and download tagged audio into a
 [Navidrome](https://navidrome.org) music library:
 
 ```bash
-python -m youtubemetadata.pipeline <playlist_url> <library_path>
+python -m youtubemetadata.pipeline <youtube_url> <library_path>
 ```
+
+Any YouTube url works: a playlist, an album or a single song. A song resolves to the
+album it belongs to and the whole album is then saved.
 
 For example:
 
@@ -19,10 +22,8 @@ python -m youtubemetadata.pipeline "https://music.youtube.com/playlist?list=PLGu
 
 The CLI runs the full flow:
 
-1. **resolve** — collect all albums of the playlist and pick the songs that are also in it
+1. **resolve** — collect all albums of the playlist (or of a song's album) and pick the songs
 2. **lyrics** — fetch lyrics for the resolved tracks (optional)
 3. **download** — download the audio of the resolved tracks via `yt-dlp`
 4. **library** — write the tracks into a Navidrome-compatible library at the given path
    (artist / album / song directory structure + audio file tags)
-
-The Navidrome library directory is cleared before the new library is written.

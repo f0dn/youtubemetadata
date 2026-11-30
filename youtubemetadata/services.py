@@ -71,7 +71,7 @@ class YouTubeMusicService:
             time.sleep(SPEED)
             raw = self.yt.get_album(album_id)
             save_album(album_id, raw)
-        return Album.model_validate(raw)
+        return Album.model_validate(raw).model_copy(update={"id": album_id})
 
     def get_audio_playlist(self, audio_playlist_id: str) -> list[Track]:
         """Get the tracks of an audio playlist (``yt.get_playlist``), cached raw response."""
@@ -126,6 +126,32 @@ class YouTubeMusicService:
         if song_id.startswith("MPTC"):
             return self.get_song_credits(song_id)
         return self.get_song_by_video_id(song_id)
+
+    def get_song_album(self, video_id: str) -> Album | None:
+        """Resolve the album a song (YouTube ``videoId``) belongs to.
+
+        Walks the artist channel of the song and looks for an album whose track list
+        contains the video. Returns ``None`` when no album could be resolved.
+        """
+        if not video_id:
+            return None
+        playback = self.get_song(video_id)
+        details = playback.videoDetails if isinstance(playback, SongPlayback) else None
+        channel_id = details.channelId if details else None
+        if not channel_id:
+            return None
+        artist = self.yt.get_artist(channel_id)
+        albums = artist.get("albums") or {} if isinstance(artist, dict) else {}
+        for res in albums.get("results") or []:
+            browse_id = res.get("browseId") if isinstance(res, dict) else None
+            if not browse_id:
+                continue
+            album = self.get_album(browse_id)
+            if album is None:
+                continue
+            if any((t.videoId or "") == video_id for t in album.tracks or []):
+                return album
+        return None
 
     # ─── music videos → audio tracks ─────────────────────────────────
 

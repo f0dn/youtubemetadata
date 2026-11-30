@@ -11,7 +11,7 @@ from youtubemetadata.models import (
     TrackEntry,
 )
 from youtubemetadata.services import YouTubeMusicService, is_music_video
-from youtubemetadata.utils import extract_playlist_id
+from youtubemetadata.utils import extract_playlist_id, extract_video_id
 
 
 def _normalize_title(title: str | None) -> str:
@@ -51,6 +51,55 @@ def _split_album_version(album_nm: str | None) -> tuple[str | None, str]:
     return version, clean or album_nm.strip()
 
 
+def _fetch_albums(
+    svc: YouTubeMusicService, album_ids: set[str]
+) -> tuple[
+    dict[str, Album | None],
+    dict[str, list[Track]],
+    dict[str, Track],
+    dict[str, str],
+    set[str],
+]:
+    """Fetch every album of ``album_ids`` (skipping failures) plus their audio tracks.
+
+    Returns ``(albums, album_tracks, track_albums, album_track_lists, album_zero_based)``
+    where ``album_tracks`` maps a videoId to its album track and ``track_albums`` maps a
+    videoId to the album it belongs to.
+    """
+    albums: dict[str, Album | None] = {}
+    album_track_lists: dict[str, list[Track]] = {}
+    album_tracks: dict[str, Track] = {}
+    track_albums: dict[str, str] = {}
+    album_zero_based: set[str] = set()
+    ordered_ids = sorted(album_ids)
+    for i, aid in enumerate(ordered_ids, 1):
+        try:
+            album = svc.get_album(aid)
+            albums[aid] = album
+            artists = ", ".join(a.name or "" for a in album.artists if a.name)
+            print(f"  [{i}/{len(ordered_ids)}] ✓ {aid}  {album.title or 'Unknown'} — {artists}")
+        except Exception as e:
+            albums[aid] = None
+            print(f"  [{i}/{len(ordered_ids)}] ✗ {aid}  {e}")
+
+    for aid, album in sorted(albums.items()):
+        if album is None:
+            continue
+        ats = svc.get_album_audio_tracks(album)
+        album_track_lists[aid] = ats
+        for at in ats:
+            if at.videoId:
+                album_tracks[at.videoId] = at
+                track_albums[at.videoId] = aid
+
+    for aid, ats in sorted(album_track_lists.items()):
+        numbers = [at.trackNumber for at in ats if at.trackNumber is not None]
+        if numbers and min(numbers) == 0:
+            album_zero_based.add(aid)
+
+    return albums, album_track_lists, album_tracks, track_albums, album_zero_based
+
+
 def phase_resolve(
     playlist_url: str, service: YouTubeMusicService | None = None
 ) -> PlaylistResolution:
@@ -63,56 +112,54 @@ def phase_resolve(
     Music videos encountered along the way are swapped for their actual audio track.
     """
     svc = service or YouTubeMusicService()
-    pid = extract_playlist_id(playlist_url)
-    playlist = svc.get_playlist(pid)
 
-    print(f"resolving playlist: {playlist.title or 'Unknown'} ({pid})")
+    playlist_id: str | None = None
+    song_video_id = ""
+    tracks: list[Track] = []
+    album: Album | None = None
+    forced_album_id: str | None = None
+    try:
+        playlist_id = extract_playlist_id(playlist_url)
+    except ValueError:
+        playlist_id = None
 
-    tracks: list[Track] = playlist.tracks
+    if playlist_id is not None:
+        playlist = svc.get_playlist(playlist_id)
+        print(f"resolving playlist: {playlist.title or 'Unknown'} ({playlist_id})")
+        tracks = playlist.tracks
+    else:
+        # any other youtube url (song / album / bare video) — a song resolves to its album
+        song_video_id = extract_video_id(playlist_url) or ""
+        album = svc.get_song_album(song_video_id) if song_video_id else None
+        if album is None and not song_video_id:
+            # album-style url (e.g. /album/MPREb_...) — fetch the album directly
+            for seg in playlist_url.split("/"):
+                if seg.startswith("MPRE"):
+                    album = svc.get_album(seg)
+                    break
+        if album is not None and album.id:
+            print(f"resolving song album: {album.title or 'Unknown'} ({album.id})")
+            forced_album_id = album.id
+            tracks = [t for t in (svc.get_album_audio_tracks(album) or []) if t and t.videoId]
+        else:
+            print(f"resolving song: {song_video_id or playlist_url}")
+            tracks = [Track(videoId=song_video_id or None, title=song_video_id or "Unknown")]
 
     album_ids: set[str] = set()
-    for t in tracks:
-        if t.album and t.album.id:
-            album_ids.add(t.album.id)
+    if forced_album_id:
+        album_ids = {forced_album_id}
+    else:
+        for t in tracks:
+            if t.album and getattr(t.album, "id", None):
+                album_ids.add(t.album.id)
 
     print(f"\n{'=' * 60}")
-    print(f"PHASE 1 — Resolve albums  ({len(album_ids)} albums)")
+    print(f"PHASE 1 — Resolve albums  ({len(album_ids)} album(s))")
     print(f"{'=' * 60}")
 
-    albums: dict[str, Album | None] = {}
-    for i, aid in enumerate(sorted(album_ids), 1):
-        try:
-            album = svc.get_album(aid)
-            albums[aid] = album
-            artists = ", ".join(a.name or "" for a in album.artists if a.name)
-            print(f"  [{i}/{len(album_ids)}] ✓ {aid}  {album.title or 'Unknown'} — {artists}")
-        except Exception as e:
-            albums[aid] = None
-            print(f"  [{i}/{len(album_ids)}] ✗ {aid}  {e}")
-
-    # index the fetched albums by videoId so we can save from the album
-    # exactly the songs that are also part of the playlist; tracks come from the
-    # album's audio-only playlist, which only contains actual audio tracks
-    album_tracks: dict[str, Track] = {}
-    track_albums: dict[str, str] = {}
-    album_track_lists: dict[str, list[Track]] = {}
-    for aid, album in sorted(albums.items()):
-        if album is None:
-            continue
-        ats = svc.get_album_audio_tracks(album)
-        album_track_lists[aid] = ats
-        for at in ats:
-            if at.videoId:
-                album_tracks[at.videoId] = at
-                track_albums[at.videoId] = aid
-
-    # ytmusicapi returns 1-based track numbers for most albums, but a few (e.g. Elephunk)
-    # are 0-based — remember the base per album so we can normalize to 1-based
-    album_zero_based: set[str] = set()
-    for aid, ats in sorted(album_track_lists.items()):
-        numbers = [at.trackNumber for at in ats if at.trackNumber is not None]
-        if numbers and min(numbers) == 0:
-            album_zero_based.add(aid)
+    albums, album_track_lists, album_tracks, track_albums, album_zero_based = _fetch_albums(
+        svc, album_ids
+    )
 
     print(f"\nResolving tracks from albums  ({len(album_ids)} album(s))")
 
@@ -121,15 +168,22 @@ def phase_resolve(
     # playlist leftovers without a usable album (singles, failed album fetches) come last
     sources: list[Track] = []
     seen: set[str] = set()
-    for aid in sorted(albums):
-        for at in album_track_lists.get(aid) or []:
-            if at.videoId and at.videoId not in seen:
-                sources.append(at)
-                seen.add(at.videoId)
-    for t in tracks:
-        if t.videoId and t.videoId not in seen:
-            sources.append(t)
-            seen.add(t.videoId)
+    if not album_ids:
+        # bare song url without a resolvable album — resolve the video directly
+        for t in tracks:
+            if t.videoId and t.videoId not in seen:
+                sources.append(t)
+                seen.add(t.videoId)
+    else:
+        for aid in sorted(albums):
+            for at in album_track_lists.get(aid) or []:
+                if at.videoId and at.videoId not in seen:
+                    sources.append(at)
+                    seen.add(at.videoId)
+        for t in tracks:
+            if t.videoId and t.videoId not in seen:
+                sources.append(t)
+                seen.add(t.videoId)
 
     entries: list[TrackEntry] = []
     processed: set[str] = set()
@@ -270,9 +324,12 @@ def phase_resolve(
             )
         )
 
+    source_title = (
+        playlist.title if playlist_id is not None else (album.title if album is not None else None)
+    )
     resolution = PlaylistResolution(
-        playlistId=pid,
-        playlistTitle=playlist.title or "Unknown",
+        playlistId=playlist_id or song_video_id or "unknown",
+        playlistTitle=source_title or "Unknown",
         totalTracks=len(entries),
         uniqueAlbums=len(album_ids),
         tracks=entries,

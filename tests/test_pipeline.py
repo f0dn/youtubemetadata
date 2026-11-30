@@ -5,12 +5,10 @@ from unittest.mock import MagicMock, patch
 from youtubemetadata.pipeline import build_parser, run
 
 
-def test_parser_accepts_playlist_and_library() -> None:
+def test_parser_accepts_any_youtube_url_and_library() -> None:
     parser = build_parser()
-    args = parser.parse_args(
-        ["https://www.youtube.com/playlist?list=PLabc", "/tmp/navidrome-library"]
-    )
-    assert args.playlist_url == "https://www.youtube.com/playlist?list=PLabc"
+    args = parser.parse_args(["https://www.youtube.com/watch?v=PLabc", "/tmp/navidrome-library"])
+    assert args.url == "https://www.youtube.com/watch?v=PLabc"
     assert args.library_path == "/tmp/navidrome-library"
 
 

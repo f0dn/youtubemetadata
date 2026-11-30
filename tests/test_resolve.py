@@ -81,7 +81,7 @@ class FakeService:
                         },
                     ],
                 }
-            )
+            ).model_copy(update={"id": album_id})
         return None
 
     def get_album_audio_tracks(self, album) -> list:
@@ -113,6 +113,11 @@ class FakeService:
                     "creditsBrowseId": "MPTCsong3",
                 }
             )
+        return None
+
+    def get_song_album(self, video_id: str):
+        if video_id in ("esom", "omv3"):
+            return self.get_album("MPREb_123")
         return None
 
     def get_song(self, song_id: str):
@@ -204,7 +209,7 @@ class TwoAlbumService:
                         },
                     ],
                 }
-            )
+            ).model_copy(update={"id": album_id})
         if album_id == "MPREb_bbb":
             return Album.model_validate(
                 {
@@ -245,12 +250,19 @@ class TwoAlbumService:
                         },
                     ],
                 }
-            )
+            ).model_copy(update={"id": album_id})
         return None
 
     def get_music_video_audio(
         self, video_id: str, omv_title: str | None = None, omv_artist: str | None = None
     ):
+        return None
+
+    def get_song_album(self, video_id: str):
+        if video_id == "s1":
+            return self.get_album("MPREb_aaa")
+        if video_id == "s2":
+            return self.get_album("MPREb_bbb")
         return None
 
     def get_album_audio_tracks(self, album) -> list:
@@ -381,3 +393,29 @@ def test_resolve_keeps_playlist_tracks_without_album_as_is() -> None:
     entry = resolution.tracks[0]
     assert entry.videoId == "single1"
     assert entry.isAvailable is True
+
+
+def test_resolve_song_url_resolves_the_songs_of_the_songs_album() -> None:
+    """A song url resolves to the album it belongs to (full album is saved)."""
+    resolution = resolve_phase.phase_resolve(
+        "https://www.youtube.com/watch?v=esom", service=FakeService()
+    )
+    assert len(resolution.tracks) == 1
+    entry = resolution.tracks[0]
+    assert entry.videoId == "esom"
+    assert entry.trackNumber == 1
+    assert entry.trackTotal == 2
+    assert entry.artist == "Jay-Z"
+    assert entry.artists == ["Jay-Z", "Alicia Keys"]
+
+
+def test_resolve_song_url_expands_to_whole_album() -> None:
+    """A song url resolves to all songs of the song's album, like a playlist would."""
+    resolution = resolve_phase.phase_resolve(
+        "https://www.youtube.com/watch?v=s1", service=TwoAlbumService()
+    )
+    saved = {t.videoId: t for t in resolution.tracks}
+    assert set(saved) == {"s1", "s1b"}
+    assert saved["s1"].trackNumber == 1
+    assert saved["s1"].trackTotal == 2
+    assert saved["s1b"].trackNumber == 2

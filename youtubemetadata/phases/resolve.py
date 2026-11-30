@@ -58,10 +58,12 @@ def _split_album_version(album_nm: str | None) -> tuple[str | None, str]:
             "orchestral",
             "piano",
             "strings",
-            "capella",
+            "a cappella",
+            "cappella",
         ):
             if kw in inner:
                 version = kw.capitalize()
+                break
         clean = clean[: m.start()].strip() if version else album_nm.strip()
     if version is None:
         # keep parentheticals that do not carry a version tag (e.g. "(Acoustic Mix)")

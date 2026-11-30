@@ -321,6 +321,17 @@ def test_album_version_detection() -> None:
     assert resolve_phase._split_album_version("Song (Remastered)") == ("Remastered", "Song")
     assert resolve_phase._split_album_version("Song") == (None, "Song")
     assert resolve_phase._split_album_version(None) == (None, "")
+    # parentheticals without a version tag are kept as-is
+    assert resolve_phase._split_album_version("Song (Night)") == (None, "Song (Night)")
+    assert resolve_phase._split_album_version("Song (Single Version)") == ("Single", "Song")
+
+
+def test_normalize_title_strips_version_parentheticals_only() -> None:
+    # version tags are stripped for fuzzy album-track matching
+    assert resolve_phase._normalize_title("Song (Deluxe Version)") == "song"
+    assert resolve_phase._normalize_title("First Song (Acoustic)") == "firstsong"
+    # parentheticals without a version tag are kept
+    assert resolve_phase._normalize_title("Song (Night)") == "songnight"
 
 
 def test_resolve_expands_playlist_to_all_album_songs() -> None:

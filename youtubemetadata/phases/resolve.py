@@ -15,12 +15,16 @@ from youtubemetadata.utils import extract_playlist_id, extract_video_id
 
 
 def _normalize_title(title: str | None) -> str:
-    """Normalize a title for fuzzy album-track matching (lowercase, alphanumeric only,
-    ignoring parentheticals like "(Deluxe Version)")."""
+    """Normalize a title for fuzzy album-track matching (lowercase, alphanumeric only).
+
+    Parentheticals are ignored — but only when they carry an album version tag (e.g.
+    "(Deluxe Version)"); otherwise the title is used as-is.
+    """
     if not title:
         return ""
-    stripped = re.sub(r"\([^)]*\)", "", title)
-    return re.sub(r"[^a-z0-9]+", "", stripped.lower())
+    version, clean = _split_album_version(title)
+    cleaned = clean if version else title.strip()
+    return re.sub(r"[^a-z0-9]+", "", cleaned.lower())
 
 
 def _split_album_version(album_nm: str | None) -> tuple[str | None, str]:
@@ -44,10 +48,24 @@ def _split_album_version(album_nm: str | None) -> tuple[str | None, str]:
             "bonus",
             "acoustic",
             "live",
+            "mono",
+            "stereo",
+            "single",
+            "mix",
+            "edit",
+            "instrumental",
+            "demo",
+            "orchestral",
+            "piano",
+            "strings",
+            "capella",
         ):
             if kw in inner:
                 version = kw.capitalize()
-        clean = clean[: m.start()].strip()
+        clean = clean[: m.start()].strip() if version else album_nm.strip()
+    if version is None:
+        # keep parentheticals that do not carry a version tag (e.g. "(Acoustic Mix)")
+        clean = album_nm.strip()
     return version, clean or album_nm.strip()
 
 
